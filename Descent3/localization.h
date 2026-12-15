@@ -65,6 +65,8 @@ const char *GetStringFromTable(int index);
 // it will load the string table and fill in the information
 // returns true on success
 bool CreateStringTable(const char *filename, char ***table, int *size);
+// For stock tables with a separate multilingual edition, try <name>i.str before falling back to English.
+bool CreateStringTableWithFallback(const char *filename, char ***table, int *size, bool try_international);
 // Given a string table and its count of strings, it will free up its memory
 void DestroyStringTable(char **table, int size);
 

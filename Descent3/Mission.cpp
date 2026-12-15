@@ -1204,17 +1204,24 @@ void LoadLevelText(const std::filesystem::path &level_filename) {
   std::filesystem::path pathname = level_filename;
   pathname.replace_extension(".str");
 
+  // Custom missions can reuse stock level names for entirely different goals.
+  const bool campaign = Current_mission.filename && (stricmp(Current_mission.filename, "d3.mn3") == 0 ||
+                                                     stricmp(Current_mission.filename, "d3_2.mn3") == 0);
   char **goal_strings;
-  if (CreateStringTable(PATH_TO_CSTR(pathname), &goal_strings, &n_strings)) {
-    int n_goals = Level_goals.GetNumGoals();
-    ASSERT(n_strings == (n_goals * 3));
+  if (!CreateStringTableWithFallback(PATH_TO_CSTR(pathname), &goal_strings, &n_strings, campaign))
+    return;
+
+  const int n_goals = Level_goals.GetNumGoals();
+  if (n_strings != n_goals * 3) {
+    LOG_WARNING.printf("Ignoring %s: got %d strings for %d goals", PATH_TO_CSTR(pathname), n_strings, n_goals);
+  } else {
     for (int i = 0; i < n_goals; i++) {
       Level_goals.GoalSetName(i, goal_strings[i * 3]);
       Level_goals.GoalSetItemName(i, goal_strings[i * 3 + 1]);
       Level_goals.GoalSetDesc(i, goal_strings[i * 3 + 2]);
     }
-    DestroyStringTable(goal_strings, n_strings);
   }
+  DestroyStringTable(goal_strings, n_strings);
 }
 
 /*	loads a level and sets it as current level in mission
@@ -1246,8 +1253,8 @@ bool LoadMissionLevel(int level) {
     Sleep(2000);
   } */
 
-  LoadLevelText(Current_mission.levels[level - 1].filename);
-
+  // StartLevel loads English goal names for script lookup, then the translated text.
+  // Loading translations here would overwrite the embedded names if a table lacks English.
   return true;
 }
 #define LOADBAR_X (16 * (float)Max_window_w / (float)FIXED_SCREEN_WIDTH)

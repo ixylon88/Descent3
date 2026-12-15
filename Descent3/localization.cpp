@@ -90,7 +90,9 @@
 #include <cstring>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "args.h"
 #include "cfile.h"
@@ -270,94 +272,78 @@ std::filesystem::path FixFilenameCase(const std::filesystem::path &filename) {
   return filename.parent_path() / local_file;
 }
 
-// Given a filename, pointer to a char * array and a pointer to an int,
-// it will load the string table and fill in the information
-// returns true on success
+// This three-argument entry point is also exported to game and network modules.
 bool CreateStringTable(const char *filename, char ***table, int *size) {
+  return CreateStringTableWithFallback(filename, table, size, false);
+}
+
+static int CountTableStrings(CFILE *file, int language) {
+  if (!file)
+    return 0;
+
+  int count = 0;
+  char line[MAX_LINE_LENGTH + 1];
+  while (!cfeof(file)) {
+    cf_ReadString(line, sizeof(line), file);
+    if (_parse_line_information(line) == language)
+      ++count;
+  }
+  cf_Rewind(file);
+  return count;
+}
+
+bool CreateStringTableWithFallback(const char *filename, char ***table, int *size, bool try_international) {
   ASSERT(filename);
   ASSERT(Localization_language != -1);
-  if (!filename) {
-    if (table)
-      *table = nullptr;
-    if (size)
-      *size = 0;
+  if (!table || !size)
     return false;
-  }
-
-  std::filesystem::path fname = FixFilenameCase(filename);
-  CFILE *file = cfopen(fname, "rt");
-  if (!file) {
-    if (table)
-      *table = nullptr;
-    if (size)
-      *size = 0;
+  *table = nullptr;
+  *size = 0;
+  if (!filename)
     return false;
-  }
 
-  int old_language, scount;
-  char tempbuffer[MAX_STRING_LENGTH];
+  using TableFile = std::unique_ptr<CFILE, decltype(&cfclose)>;
+  auto fname = FixFilenameCase(filename);
+  TableFile file(cfopen(fname, "rt"), cfclose);
+  int language = Localization_language;
+  int scount = CountTableStrings(file.get(), language);
 
-  old_language = Localization_language;
-
-try_english:
-
-  // first found out how many strings total in the file
-  scount = 0;
-
-  while (!cfeof(file)) {
-    cf_ReadString(tempbuffer, MAX_LINE_LENGTH + 1, file);
-    if (_parse_line_information(tempbuffer) == Localization_language)
-      scount++;
-  }
-  cfclose(file);
-
-  if (scount == 0) {
-    // no strings found, if we are searching a non-English version, then
-    // load english versions
-    if (Localization_language != LANGUAGE_ENGLISH) {
-      Localization_language = LANGUAGE_ENGLISH;
-      // open the file again
-      file = cfopen(fname, "rt");
-      goto try_english;
+  // Prefer the mission's own translation. Keep English as a fallback if the
+  // international table is missing or has a different number of strings.
+  if (scount == 0 && language != LANGUAGE_ENGLISH) {
+    language = LANGUAGE_ENGLISH;
+    scount = CountTableStrings(file.get(), language);
+    if (try_international) {
+      auto alternate = fname;
+      alternate.replace_extension();
+      alternate += "i.str";
+      TableFile translated(cfopen(alternate, "rt"), cfclose);
+      const int count = CountTableStrings(translated.get(), Localization_language);
+      if (count > 0 && (scount == 0 || count == scount)) {
+        file = std::move(translated);
+        fname = alternate;
+        language = Localization_language;
+        scount = count;
+      }
     }
+  }
 
-    // no strings found
-    Localization_language = old_language;
+  if (!file)
+    return false;
+  if (scount == 0) {
     LOG_WARNING << "Localization: Warning, 0 strings found in " << filename;
-    *table = nullptr;
-    *size = 0;
     return true;
   }
 
-  *size = scount;
-  char **strtable;
-
-  // malloc our array of char *
-  *table = mem_rmalloc<char *>(scount);
-  if (!*table) {
-    if (table)
-      *table = nullptr;
-    if (size)
-      *size = 0;
-    Localization_language = old_language;
+  char **strtable = mem_rmalloc<char *>(scount);
+  if (!strtable)
     return false;
-  }
 
-  strtable = *table;
+  const int expected_count = scount;
   for (int tcount = 0; tcount < scount; tcount++)
     strtable[tcount] = nullptr;
 
-  // now load the strings
-  file = cfopen(fname, "rt");
-  if (!file) {
-    if (table)
-      *table = nullptr;
-    if (size)
-      *size = 0;
-    Localization_language = old_language;
-    return false;
-  }
-
+  char tempbuffer[MAX_STRING_LENGTH];
   bool reading_string = false;
   scount = 0;
 
@@ -365,10 +351,8 @@ try_english:
 
   int line_info;
 
-  while (!cfeof(file)) {
-    cf_ReadString(tempbuffer, MAX_STRING_LENGTH, file);
-    if (scount >= 198)
-      scount = scount;
+  while (!cfeof(file.get())) {
+    cf_ReadString(tempbuffer, sizeof(tempbuffer), file.get());
 
     line_info = _parse_line_information(tempbuffer);
 
@@ -403,7 +387,7 @@ try_english:
         }
 
         // see if we should read this string
-        if (line_info == Localization_language) {
+        if (line_info == language) {
           reading_string = true;
           // start filling in the buffer
           string.Destroy();
@@ -426,12 +410,15 @@ try_english:
     reading_string = false;
   }
 
-  cfclose(file);
+  if (scount != expected_count) {
+    DestroyStringTable(strtable, expected_count);
+    return false;
+  }
 
-  LOG_INFO.printf("String Table (%s) loaded with %d strings", filename, *size);
-  Localization_language = old_language;
-
-  return (scount == (*size));
+  *table = strtable;
+  *size = scount;
+  LOG_INFO.printf("String Table (%s) loaded with %d strings", fname.u8string().c_str(), scount);
+  return true;
 }
 
 // Given a string table and its count of strings, it will free up its memory

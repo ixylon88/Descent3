@@ -1255,8 +1255,9 @@ int Osiris_LoadGameModule(const std::filesystem::path &module_name) {
   strcat(stringtablename, ".str");
 
   if (cfexist(stringtablename)) {
-    // there is a string table, load it up
-    bool ret = CreateStringTable(stringtablename, &osm->string_table, &osm->strings_loaded);
+    // The stock Guide-Bot translations live in AIGAMEi.STR.
+    bool ret = CreateStringTableWithFallback(stringtablename, &osm->string_table, &osm->strings_loaded,
+                                             basename == "aigame");
     if (!ret) {
       LOG_FATAL.printf("OSIRIS: Unable to load string table (%s) for (%s)", stringtablename,
                        PATH_TO_CSTR(basename));

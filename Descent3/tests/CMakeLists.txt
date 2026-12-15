@@ -31,4 +31,7 @@ add_executable(
   ../localization.cpp
 )
 target_link_libraries(localization_tests PRIVATE GTest::gtest_main cfile ddebug)
-gtest_discover_tests(localization_tests)
+add_dependencies(localization_tests HogFull)
+gtest_discover_tests(localization_tests
+  WORKING_DIRECTORY "${D3_GENERATED_FILES_OUTPUT_DIRECTORY}"
+)

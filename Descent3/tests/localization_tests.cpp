@@ -16,12 +16,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "args.h"
+#include "cfile.h"
 #include "localization.h"
 
 static int StartupLanguage(int saved, std::vector<std::string> options) {
@@ -64,4 +66,76 @@ TEST(Localization, FirstValidLanguageOptionWins) {
   EXPECT_EQ(StartupLanguage(LANGUAGE_ENGLISH, {"--german", "-lang", "it"}), LANGUAGE_GERMAN);
   EXPECT_EQ(StartupLanguage(LANGUAGE_ENGLISH, {"-lang", "it", "--german"}), LANGUAGE_ITALIAN);
   EXPECT_EQ(StartupLanguage(LANGUAGE_ENGLISH, {"-lang", "--german"}), LANGUAGE_GERMAN);
+}
+
+// Exercise the same tables as the game without requiring the retail campaign.
+class StockStrings : public testing::Test {
+protected:
+  int hog = 0;
+  char **strings = nullptr;
+  int count = 0;
+
+  void SetUp() override {
+    cf_AddBaseDirectory(std::filesystem::current_path());
+    hog = cf_OpenLibrary(PRIMARY_HOG);
+    ASSERT_GT(hog, 0);
+    Localization_SetLanguage(LANGUAGE_GERMAN);
+  }
+
+  void TearDown() override {
+    DestroyStringTable(strings, count);
+    if (hog)
+      cf_CloseLibrary(hog);
+    cf_ClearBaseDirectories();
+    Localization_SetLanguage(LANGUAGE_ENGLISH);
+  }
+};
+
+TEST_F(StockStrings, GuideBotUsesTranslatedCommands) {
+  ASSERT_TRUE(CreateStringTableWithFallback("AIGame.str", &strings, &count, true));
+  ASSERT_EQ(count, 146);
+  EXPECT_STREQ(strings[2], "Ausdocken");
+  EXPECT_STREQ(strings[75], "Finde %s");
+}
+
+TEST_F(StockStrings, EnglishKeepsOriginalGuideBotCommand) {
+  Localization_SetLanguage(LANGUAGE_ENGLISH);
+  ASSERT_TRUE(CreateStringTableWithFallback("AIGame.str", &strings, &count, true));
+  ASSERT_EQ(count, 146);
+  EXPECT_STREQ(strings[2], "Release Guidebot");
+}
+
+TEST_F(StockStrings, OrdinaryLookupStillFallsBackToEnglish) {
+  ASSERT_TRUE(CreateStringTable("AIGame.str", &strings, &count));
+  ASSERT_EQ(count, 146);
+  EXPECT_STREQ(strings[2], "Release Guidebot");
+  EXPECT_EQ(Localization_GetLanguage(), LANGUAGE_GERMAN);
+}
+
+TEST_F(StockStrings, LevelFourUsesSupplementaryGoalsOnlyWhenRequested) {
+  EXPECT_FALSE(CreateStringTable("Level4.str", &strings, &count));
+  ASSERT_TRUE(CreateStringTableWithFallback("Level4.str", &strings, &count, true));
+  ASSERT_EQ(count, 6 * 3);
+  EXPECT_STREQ(strings[1], "U-Bahnstation");
+}
+
+TEST_F(StockStrings, FirstSecretLevelUsesSupplementaryGoals) {
+  ASSERT_TRUE(CreateStringTableWithFallback("LevelS1.str", &strings, &count, true));
+  ASSERT_EQ(count, 4 * 3);
+  EXPECT_STREQ(strings[1], "Nullpunkt");
+}
+
+TEST_F(StockStrings, ScriptLookupKeepsEmbeddedEnglishNames) {
+  Localization_SetLanguage(LANGUAGE_ENGLISH);
+  EXPECT_FALSE(CreateStringTableWithFallback("Level4.str", &strings, &count, true));
+  EXPECT_EQ(strings, nullptr);
+  EXPECT_EQ(count, 0);
+}
+
+TEST_F(StockStrings, IncompleteSupplementDoesNotReplaceEnglish) {
+  // The shipped generici.str has six entries for the seven in generic.str.
+  ASSERT_TRUE(CreateStringTableWithFallback("generic.str", &strings, &count, true));
+  ASSERT_EQ(count, 7);
+  EXPECT_STREQ(strings[0], "Door Locked!");
+  EXPECT_EQ(Localization_GetLanguage(), LANGUAGE_GERMAN);
 }
