@@ -46,6 +46,7 @@
 #define LANGUAGE_SPANISH 2
 #define LANGUAGE_ITALIAN 3
 #define LANGUAGE_FRENCH 4
+int Localization_GetStartupLanguage(int configured_language);
 void Localization_SetLanguage(int type);
 int Localization_GetLanguage(void);
 

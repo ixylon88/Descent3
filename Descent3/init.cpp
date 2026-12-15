@@ -1578,17 +1578,12 @@ void InitIOSystems(bool editor) {
 
 bool MercInstalled() { return merc_hid > 0; }
 
-extern int Num_languages;
 void InitStringTable() {
 
   int language = LANGUAGE_ENGLISH;
   Database->read("LanguageType", &language, sizeof(language));
 
-  if (language < 0 || language >= Num_languages) {
-    Int3();
-    language = LANGUAGE_ENGLISH;
-  }
-  Localization_SetLanguage(language);
+  Localization_SetLanguage(Localization_GetStartupLanguage(language));
 
   int string_count = LoadStringTables();
 

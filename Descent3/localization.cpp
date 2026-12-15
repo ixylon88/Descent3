@@ -92,8 +92,9 @@
 #include <filesystem>
 #include <string>
 
+#include "args.h"
 #include "cfile.h"
-#include "game.h"
+#include "crossplat.h"
 #include "localization.h"
 #include "log.h"
 #include "mem.h"
@@ -101,17 +102,19 @@
 
 struct tLangTag {
   const char *tag;
-  int length;
+  const char *name;
+  const char *code;
+  int length = -1;
 };
 
 static tLangTag Language_tags[] = {
-    {"!=!", -1}, // English
-    {"!G!", -1}, // German
-    {"!S!", -1}, // Spanish
-    {"!I!", -1}, // Italian
-    {"!F!", -1}, // French
+    {"!=!", "english", "en"},
+    {"!G!", "german", "de"},
+    {"!S!", "spanish", "es"},
+    {"!I!", "italian", "it"},
+    {"!F!", "french", "fr"},
 };
-int Num_languages = std::size(Language_tags);
+static constexpr int Num_languages = std::size(Language_tags);
 
 // The following data, in the anonymous namespace, are static to this file
 namespace {
@@ -126,6 +129,29 @@ constexpr const char *String_table_list[] = {"D3.STR", nullptr};
 const char *_Error_string = "!!ERROR MISSING STRING!!";
 const char *_Empty_string = "\0";
 } // namespace
+
+int Localization_GetStartupLanguage(int configured_language) {
+  for (int i = 1; const char *arg = GetArg(i); ++i) {
+    const char *option = SkipArgPrefix(arg);
+    if (option == arg)
+      continue; // A pilot or directory name can also be a language name.
+
+    const bool by_code = stricmp(option, "lang") == 0;
+    const char *value = by_code ? GetArg(i + 1) : option;
+    for (int lang = 0; value && lang < Num_languages; ++lang) {
+      const auto &entry = Language_tags[lang];
+      if (stricmp(value, by_code ? entry.code : entry.name) == 0)
+        return lang;
+    }
+    if (by_code) {
+      LOG_WARNING << "-lang expects en, de, es, it or fr.";
+    }
+  }
+
+  if (configured_language < 0 || configured_language >= Num_languages)
+    return LANGUAGE_ENGLISH;
+  return configured_language;
+}
 
 void Localization_SetLanguage(int type) {
   ASSERT(type >= 0 && type < Num_languages);

@@ -23,3 +23,12 @@ target_link_libraries(
   GTest::gtest_main
 )
 gtest_discover_tests(gamespyutils_tests)
+
+add_executable(
+  localization_tests
+  localization_tests.cpp
+  ../args.cpp
+  ../localization.cpp
+)
+target_link_libraries(localization_tests PRIVATE GTest::gtest_main cfile ddebug)
+gtest_discover_tests(localization_tests)

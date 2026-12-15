@@ -122,6 +122,17 @@ Let’s also say that both `my-writable-base-directory` and `my-read-only-base-d
 
 The following command-line options are available in Descent 3. You can set command-line options on the Misc. tab of the Setup section of the Descent 3 launcher or by creating a shortcut to `Descent3.exe`. Case is not significant in command-line options, and `-`, `--`, and `+` are all accepted.
 
+### Language Options
+
+Use `--english`, `--german`, `--spanish`, `--italian` or `--french` to select the
+text language for one session. The equivalent two-letter codes for `-lang` are
+`en`, `de`, `es`, `it` and `fr`. For example, `Descent3.exe -windowed --german`
+starts the game in a window with German text.
+
+The first valid language option takes precedence over the saved language.
+Without one, the game uses the saved language or defaults to English.
+Available translations for mission text and briefings depend on the game data.
+
 ### Display Options
 
 - `-aspect <value>`

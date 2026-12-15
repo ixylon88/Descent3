@@ -27,6 +27,9 @@ extern char GameArgs[MAX_ARGS][MAX_CHARS_PER_ARG];
 void GatherArgs(const char *str);
 void GatherArgs(char **argv);
 
+// Returns the original pointer if there is no option prefix.
+const char *SkipArgPrefix(const char *arg);
+
 // Returns index of argument sought, or 0 if not found
 int FindArg(const char *which, int start = 1);
 int FindArgChar(const char *which, char singleCharArg);
