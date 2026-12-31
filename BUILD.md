@@ -29,6 +29,28 @@ The Linux builds use CMake 3.30. The Windows and macOS builds use the CMake vers
 * For Android, Linux or Mac (or non-standard-Windows) configurations, you will need to install vcpkg locally by cloning https://github.com/microsoft/vcpkg and setting your `VCPKG_ROOT` env var to the repository location. With this environment variable set, the build will automatically locate its dependencies.
 
 ## Building - Windows
+
+### Local build in the community fork
+
+Use a 64-bit PowerShell (5.1 or later) at the repository root. You need Git, the Visual Studio
+Desktop development with C++ workload, a Windows SDK, CMake, Ninja and vcpkg.
+The script opens the x64 developer environment in a child process. It builds the current
+working tree with your local edits and leaves your branch and shell environment unchanged.
+
+```powershell
+.\Build-Descent3.ps1
+.\Build-Descent3.ps1 -VS2026 -Configuration Debug
+.\Build-Descent3.ps1 -WindowsSdkVersion 10.0.26100.0 -Jobs 4 -NoEditor
+```
+
+The default is x64 Release with Visual Studio 2022 and four parallel jobs. The editor builds
+when MFC is available unless you pass `-NoEditor`. It stays in the build tree.
+The script configures the `win` preset, builds, runs CTest and stages the game under
+`builds\win-vs<year>\installed\<configuration>` after the tests pass.
+It prints a launch command for your own game data.
+
+### Manual build
+
 1. **Install the prerequisite build tools.**
 
     Make sure that you have Git and Visual Studio 2026 with the “Desktop development with C++” workload and the “C++ MFC for x64/x86 (Latest MSVC)” component. If you don’t already have those installed or you aren’t sure, then open an elevated Command Prompt and run:
@@ -51,7 +73,7 @@ The Linux builds use CMake 3.30. The Windows and macOS builds use the CMake vers
     ```
 
     **NOTE:**
-    Builds _must_ be performed in one of the Visual Studio-provided **x64 Native Tools** command prompts ("x64 Native Tools Command Prompt" or "x64 Native Tools PowerShell"), _not_ a standard Command Prompt or PowerShell. The VS prompts will already have vcpkg installed and configured for use, so no dependency management is needed.
+    For the manual steps below, run the build in one of the Visual Studio-provided **x64 Native Tools** command prompts ("x64 Native Tools Command Prompt" or "x64 Native Tools PowerShell"), _not_ a standard Command Prompt or PowerShell. The VS prompts will already have vcpkg installed and configured for use, so no dependency management is needed.
 
 2. **Clone the Descent3 source code.**
 
