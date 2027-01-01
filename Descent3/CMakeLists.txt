@@ -103,6 +103,7 @@ set(HEADERS
   osiris_dll.h
   osiris_predefs.h
   osiris_share.h
+  pickup.h
   pilot.h
   pilot_class.h
   player.h
