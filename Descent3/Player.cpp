@@ -1455,12 +1455,14 @@ void InitPlayerNewLevel(int slot) {
       Players[slot].inventory.Add(OBJ_ROBOT, ROBOT_GUIDEBOT);
   }
 
-  // Limit the player's ammo to what the current ship can hold
-  player *player = &Players[slot];
-  ship *ship = &Ships[player->ship_index];
-  for (int i = 0; i < MAX_PLAYER_WEAPONS; i++) {
-    if ((i >= SECONDARY_INDEX) || ship->static_wb[i].ammo_usage)
-      player->weapon_ammo[i] = std::min<float>(ship->max_ammo[i], player->weapon_ammo[i]);
+  // In single-player, ship capacity limits future pickups. Keep the ammo carried into this level.
+  if (Game_mode & GM_MULTI) {
+    player *player = &Players[slot];
+    ship *ship = &Ships[player->ship_index];
+    for (int i = 0; i < MAX_PLAYER_WEAPONS; i++) {
+      if ((i >= SECONDARY_INDEX) || ship->static_wb[i].ammo_usage)
+        player->weapon_ammo[i] = std::min<float>(ship->max_ammo[i], player->weapon_ammo[i]);
+    }
   }
 
 #ifdef E3_DEMO
