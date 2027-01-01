@@ -1,6 +1,7 @@
 # Descent 3 community fork
 
-This guide applies to [ixylon88/Descent3](https://github.com/ixylon88/Descent3).
+This guide applies to
+[ixylon88/Descent3-Revival](https://github.com/ixylon88/Descent3-Revival).
 [DescentDevelopers/Descent3](https://github.com/DescentDevelopers/Descent3) is upstream.
 
 ## Scope
@@ -25,6 +26,14 @@ upstream or a known working version. Record the evidence before changing it.
   give it one implementation and test that implementation directly. For
   example, weapon grants and ammo packs can share the calculation for how
   many rounds fit. The callers decide when to select a weapon or show a message.
+- Don't reinvent the wheel. For common tasks, prefer proven, widely used
+  implementations. Start with the C++ standard library and the project's
+  existing dependencies. For example, check whether a standard container
+  supports the operations we need before writing a linked list by hand.
+  Choose a maintained implementation that works on our supported platforms
+  and has no known serious issues affecting our use case. If we need custom
+  code, explain in the PR which requirement existing solutions cannot meet
+  and test that requirement.
 - When a change needs substantial new logic, put it in a focused source file
   or header with a narrow interface. Where practical, integrate it into
   upstream files with a single call. Keep surrounding code and formatting
