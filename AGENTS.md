@@ -1,6 +1,7 @@
 # Descent 3 community fork
 
-This guide applies to [ixylon88/Descent3](https://github.com/ixylon88/Descent3).
+This guide applies to
+[ixylon88/Descent3-Revival](https://github.com/ixylon88/Descent3-Revival).
 [DescentDevelopers/Descent3](https://github.com/DescentDevelopers/Descent3) is upstream.
 
 ## Scope
@@ -13,6 +14,34 @@ a reproducible defect requires a correction.
 
 When the intended behavior is unclear, compare it with the original game,
 upstream or a known working version. Record the evidence before changing it.
+
+## Modernizing shared code
+
+- Keep each PR small and focused on one change. Include the tests needed to
+  verify it. Split unrelated cleanup into a separate PR and keep each step
+  buildable and testable.
+- Keep it simple (KISS). Prefer the smallest clear implementation. A direct
+  fix in an existing function is fine when it keeps the change local.
+- Avoid duplicating rules (DRY). When several callers need the same behavior,
+  give it one implementation and test that implementation directly. For
+  example, weapon grants and ammo packs can share the calculation for how
+  many rounds fit. The callers decide when to select a weapon or show a message.
+- Don't reinvent the wheel. For common tasks, prefer proven, widely used
+  implementations. Start with the C++ standard library and the project's
+  existing dependencies. For example, check whether a standard container
+  supports the operations we need before writing a linked list by hand.
+  Choose a maintained implementation that works on our supported platforms
+  and has no known serious issues affecting our use case. If we need custom
+  code, explain in the PR which requirement existing solutions cannot meet
+  and test that requirement.
+- When a change needs substantial new logic, put it in a focused source file
+  or header with a narrow interface. Where practical, integrate it into
+  upstream files with a single call. Keep surrounding code and formatting
+  intact so future upstream changes are easier to merge.
+- Keep fork-specific behavior easy to identify and review independently.
+  During a sync, check both the upstream behavior and our local changes,
+  even when Git reports a clean merge. If compatibility requires a trade-off,
+  explain the affected behavior and the options in the PR.
 
 ## Branches and pull requests
 
@@ -34,8 +63,7 @@ upstream or a known working version. Record the evidence before changing it.
   Start fork-specific work from `experimental` and target that branch for
   integration. Check the destination repository before opening a PR.
 - Offer self-contained changes back to upstream. Exclude fork-specific
-  documentation, packaging and unrelated commits. Prefer small PRs, but keep
-  changes together when splitting them would break a build or a test.
+  documentation, packaging and unrelated commits.
 
 ## Crediting work from other projects
 
@@ -74,10 +102,13 @@ appears in that list.
 
 ## Verification
 
-Reproduce the defect, add a focused regression test where practical, and
-check both the corrected case and the behavior that should stay unchanged.
-For example, verify that failing a mission leaves the next level locked and
-that completing it unlocks the next level.
+Reproduce each defect before fixing it. Include a focused regression test
+that fails before the fix and passes afterward. Check a control case that
+should stay unchanged. For example, verify that failing a mission leaves the
+next level locked and that completing it unlocks the next level.
+
+If a test requires the running game or retail data, document the starting
+state, steps and expected result in the PR so another player can repeat it.
 
 Follow [BUILD.md](BUILD.md) and the repository's CMake presets. From a configured
 Windows x64 developer shell, run these commands at the repository root.
