@@ -656,6 +656,7 @@
 #include "log.h"
 #include "sounds.h"
 #include "ship.h"
+#include "pickup.h"
 #include "player.h"
 #include "pserror.h"
 #include "object_lighting.h"
@@ -2436,11 +2437,7 @@ int AddWeaponAmmo(int slot, int weap_index, int ammo) {
   ASSERT(wb != nullptr);
   // if secondary or primary that uses ammo, then use the ammo
   if ((weap_index >= SECONDARY_INDEX) || wb->ammo_usage) {
-    // figure out much ammo to add
-    int added = std::min(ship->max_ammo[weap_index] - player->weapon_ammo[weap_index], ammo);
-    // now add it
-    player->weapon_ammo[weap_index] += added;
-    return added;
+    return AddPickupAmmo(player->weapon_ammo[weap_index], ammo, ship->max_ammo[weap_index]);
   } else // not an ammo-using weapon
   {
     Int3(); // trying to add ammo to something that doesn't take it
@@ -2450,13 +2447,7 @@ int AddWeaponAmmo(int slot, int weap_index, int ammo) {
 bool AddPowerupEnergyToPlayer(int id) {
   if (Game_mode & GM_MULTI)
     return false;
-  float curr_energy = Players[Player_num].energy;
-  if (Players[id].energy >= MAX_ENERGY)
-    return false;
-  float amount = 10.0f * Diff_general_scalar[DIFF_LEVEL];
-  curr_energy = std::min<float>(MAX_ENERGY, curr_energy + amount);
-  Players[id].energy = curr_energy;
-  return true;
+  return AddPickupEnergy(Players[id].energy, 10.0f * Diff_general_scalar[DIFF_LEVEL]);
 }
 // returns true if it was handled
 bool HandleCommonPowerups(char *pname, msafe_struct *mstruct, uint8_t *pickup);
@@ -2702,14 +2693,12 @@ bool HandleCommonPowerups(char *pname, msafe_struct *mstruct, uint8_t *pickup) {
   // ENERGY POWERUP
   else if (!stricmp("Energy", pname)) {
     handled = true;
-    float addval = ENERGY_BONUS * Diff_shield_energy_scalar[DIFF_LEVEL];
-    addval = std::min(addval, MAX_ENERGY - Players[pnum].energy);
-    Players[pnum].energy += addval;
+    const bool added = AddPickupEnergy(Players[pnum].energy, ENERGY_BONUS * Diff_shield_energy_scalar[DIFF_LEVEL]);
     // Pick up if multiplayer or added
-    if ((Game_mode & GM_MULTI) || (addval > 0))
+    if ((Game_mode & GM_MULTI) || added)
       *pickup = 1;
     if (pnum == Player_num)
-      AddFilteredHUDMessage((addval > 0) ? TXT_MSG_ENERGY : TXT_MAXENERGY);
+      AddFilteredHUDMessage(added ? TXT_MSG_ENERGY : TXT_MAXENERGY);
   }
   // Quad Laser
   else if (!stricmp("QuadLaser", pname)) {

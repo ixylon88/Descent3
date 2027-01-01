@@ -23,3 +23,7 @@ target_link_libraries(
   GTest::gtest_main
 )
 gtest_discover_tests(gamespyutils_tests)
+
+add_executable(pickup_tests pickup_tests.cpp)
+target_link_libraries(pickup_tests GTest::gtest_main)
+gtest_discover_tests(pickup_tests)

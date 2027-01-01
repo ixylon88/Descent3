@@ -345,6 +345,7 @@
 #include "vclip.h"
 #include "game.h"
 #include "polymodel.h"
+#include "pickup.h"
 #include "player.h"
 #include "hud.h"
 #include "hlsoundlib.h"
@@ -845,11 +846,7 @@ int AddWeaponToPlayer(int slot, int weap_index, int ammo) {
 
   // if secondary or primary that uses ammo, then use the ammo
   if ((weap_index >= SECONDARY_INDEX) || wb->ammo_usage) {
-    // figure out much ammo to add
-    int added = std::min(ship->max_ammo[weap_index] - Players[slot].weapon_ammo[weap_index], ammo);
-
-    // now add it
-    Players[slot].weapon_ammo[weap_index] += (uint16_t)added;
+    AddPickupAmmo(Players[slot].weapon_ammo[weap_index], ammo, ship->max_ammo[weap_index]);
   }
 
   if (slot == Player_num) {
