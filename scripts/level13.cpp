@@ -47,9 +47,6 @@ DLLEXPORT int STDCALL SaveRestoreState(void *file_ptr, uint8_t saving_state);
 }
 #endif
 
-// Script name fallback
-#define SCRIPT_NAME "level13"
-
 // =================
 // Script ID Numbers
 // =================
@@ -1298,9 +1295,8 @@ $$END
 // Message File Data
 // =================
 
-#define TXT(MSG) Loc_GetMessageBank(SCRIPT_NAME, MSG)
-#define ReadMessageFile(filename) Loc_LoadMessages(SCRIPT_NAME, filename)
-#define ClearMessageList() Loc_FreeMessages(SCRIPT_NAME)
+static const char *mod_name;
+#define TXT(MSG) Loc_GetMessageBank(mod_name, MSG)
 
 //======================
 // Name List Arrays
@@ -1472,7 +1468,7 @@ const char *Matcen_names[NUM_MATCEN_NAMES] = {"Aft Matcen1",    "Aft Matcen2",  
 int Matcen_indexes[NUM_MATCEN_NAMES];
 
 #define NUM_GOAL_NAMES 5
-const char *Goal_names[NUM_GOAL_NAMES] = {"ShutdownEngineCore", "Disable Aft Matcen", "Destroy StormTrooper Leader",
+const char *Goal_names[NUM_GOAL_NAMES] = {"Shut down Engine Core", "Disable Aft Matcen", "Destroy StormTrooper Leader",
                                     "Eliminate Remaining StormTroopers", "Reduce Infected Robot Threat"};
 int Goal_indexes[NUM_GOAL_NAMES];
 
@@ -1489,16 +1485,7 @@ char STDCALL InitializeDLL(tOSIRISModuleInit *func_list) {
 
   ClearGlobalActionCtrs();
   dfInit();
-
-  // Build the filename of the message file
-  std::filesystem::path filename = SCRIPT_NAME;
-  if (func_list->script_identifier != nullptr) {
-    filename = std::filesystem::path(func_list->script_identifier).stem();
-  }
-  filename.replace_extension(".msg");
-  if (!ReadMessageFile(filename)) {
-    mprintf(0, "ERROR: Could not load message file - %s\n", PATH_TO_CSTR(filename));
-  }
+  mod_name = func_list->script_identifier;
 
   int j;
 
@@ -1541,13 +1528,17 @@ char STDCALL InitializeDLL(tOSIRISModuleInit *func_list) {
   for (j = 0; j < NUM_GOAL_NAMES; j++)
     Goal_indexes[j] = Scrpt_FindLevelGoalName(Goal_names[j]);
 
+  // Some level data may still use the original script spelling.
+  if (Goal_indexes[0] < 0)
+    Goal_indexes[0] = Scrpt_FindLevelGoalName("ShutdownEngineCore");
+
   return 1;
 }
 
 // =============
 // ShutdownDLL()
 // =============
-void STDCALL ShutdownDLL(void) { ClearMessageList(); }
+void STDCALL ShutdownDLL(void) {}
 
 // ===============
 // GetGOScriptID()
@@ -5179,7 +5170,7 @@ Aft Matcen4
 $$MATCEN_LIST_END
 
 $$GOAL_LIST_START
-ShutdownEngineCore
+Shut down Engine Core
 Disable Aft Matcen
 Destroy StormTrooper Leader
 Eliminate Remaining StormTroopers
