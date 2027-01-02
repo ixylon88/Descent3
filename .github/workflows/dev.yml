@@ -1,0 +1,16 @@
+name: Dev CI
+
+on:
+  pull_request:
+    branches: [experimental]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: experimental-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
