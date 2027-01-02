@@ -60,3 +60,4 @@ retribution_level(level2 Level2i.str 18  1 0 13 17 8 6 2 5 3 4 7 9 10 12 11 14 1
 retribution_level(level3 Level3i.str 11  6 0 3 8 9 7 2 1 10 5 4)
 retribution_level(level4 LEVEL4i.STR 6  3 5 4)
 retribution_level(level5 Level5i.str 8  4 3 2 1 0 5 7 6)
+retribution_level(Level6 Level6i.str 7  2 4 1 3 5 0 6)
