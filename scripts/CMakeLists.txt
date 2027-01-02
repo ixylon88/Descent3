@@ -91,6 +91,10 @@ foreach(SCRIPT ${SCRIPTS})
   endif()
 endforeach()
 
+if(BUILD_TESTING)
+  add_subdirectory(tests)
+endif()
+
 include(HogMaker)
 MakeHog(
   TARGET HogFull

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Descent3-Revival
+
+#include <iterator>
+
+#include "level_case.h"
+#include "@script@.cpp"
+
+// Check the arrays in the module's own translation unit before exposing them
+// to the fixture. A newly added script binding must have an expectation.
+constexpr int expected_indexes[] = {@indexes@};
+static_assert(std::size(expected_indexes) == std::size(Goal_indexes));
+static_assert(std::size(expected_indexes) == std::size(Goal_names));
+const LevelCase level_case{"@level@", @goal_count@, std::size(expected_indexes), Goal_names, Goal_indexes, expected_indexes};
