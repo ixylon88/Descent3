@@ -28,15 +28,31 @@ engine_section(load_text Mission.cpp "void LoadLevelText(const std::filesystem::
 engine_section(find_goal levelgoal.cpp "int levelgoals::GoalFindId(const char *goal_name) {" "\n}")
 engine_section(script_lookup osiris_predefs.cpp "int osipf_FindLevelGoalName(const char *name) {" "}")
 
-# Use the existing multilingual resource as the level's standalone text file.
-configure_file(../data/fullhog/Level1i.str level1.str COPYONLY)
-add_executable(mission_goal_tests mission_goal_tests.cpp ../level1.cpp "${engine}/localization.cpp")
-target_include_directories(mission_goal_tests PRIVATE .. "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(mission_goal_tests PRIVATE GTest::gtest_main dallas module cfile ddebug misc)
+# The modules export the same entry points. Link each into a separate test
+# executable, sharing the engine and GoogleTest fixture across all levels.
+add_library(mission_goal_fixture OBJECT mission_goal_tests.cpp "${engine}/localization.cpp")
+target_include_directories(mission_goal_fixture PUBLIC .. . PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(mission_goal_fixture PUBLIC GTest::gtest_main dallas module cfile ddebug misc)
 if(EXISTS "${engine}/LocDB.cpp")
-  target_sources(mission_goal_tests PRIVATE "${engine}/LocDB.cpp" "${engine}/MessageBank.cpp")
-  target_compile_definitions(mission_goal_tests PRIVATE D3_TEST_HAS_LOCDB)
+  target_sources(mission_goal_fixture PRIVATE "${engine}/LocDB.cpp" "${engine}/MessageBank.cpp")
+  target_compile_definitions(mission_goal_fixture PRIVATE D3_TEST_HAS_LOCDB)
 elseif(UNIX)
-  target_sources(mission_goal_tests PRIVATE ../linux_lib.cpp)
+  target_sources(mission_goal_fixture PRIVATE ../linux_lib.cpp)
 endif()
-gtest_discover_tests(mission_goal_tests WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+add_custom_target(mission_goal_tests)
+function(retribution_level script strings goal_count)
+  string(TOLOWER "${script}" level)
+  string(JOIN ", " indexes ${ARGN})
+  set(target "mission_goals_${level}")
+  configure_file(../data/fullhog/${strings} "${level}.str" COPYONLY)
+  configure_file(level_case.cpp.in "${target}.cpp" @ONLY)
+  add_executable(${target} "${CMAKE_CURRENT_BINARY_DIR}/${target}.cpp")
+  target_link_libraries(${target} PRIVATE mission_goal_fixture)
+  add_dependencies(mission_goal_tests ${target})
+  gtest_discover_tests(${target} TEST_PREFIX "${level}." WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endfunction()
+
+# Script, bundled text, total goals, then expected zero-based level indices
+# in Goal_names order. Some level goals have no entry in the script's list.
+retribution_level(level1 Level1i.str 6  4 1 2 3 5 0)

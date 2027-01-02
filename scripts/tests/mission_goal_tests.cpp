@@ -3,22 +3,24 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <ostream>
 #include <string>
 #include <vector>
 
 #include "crossplat.h"
+#include "level_case.h"
 #include "localization.h"
 #include "module.h"
 #include "osiris_common.h"
 #include "pstypes.h"
 
-// Link the actual Retribution level 1 module into this test executable.
+// Each test executable links one real Retribution script.
 extern "C" {
 char STDCALL InitializeDLL(tOSIRISModuleInit *);
 void STDCALL ShutdownDLL();
@@ -34,18 +36,22 @@ namespace {
 struct {
   int cur_level = 1;
   struct {
-    std::filesystem::path filename = std::filesystem::current_path() / "level1.d3l";
+    std::filesystem::path filename = std::filesystem::current_path() / (std::string(level_case.script) + ".d3l");
   } levels[1];
 } Current_mission;
 
+struct GoalText {
+  std::string name, item, description;
+};
+
 struct Goals {
-  static constexpr int m_num_goals = 6;
-  std::array<std::string, m_num_goals> names;
+  int m_num_goals = level_case.goal_count;
+  std::vector<GoalText> text = std::vector<GoalText>(m_num_goals);
   int GetNumGoals() const { return m_num_goals; }
-  void GoalSetName(int i, const char *s) { names.at(i) = s; }
-  void GoalSetItemName(int, const char *) {}
-  void GoalSetDesc(int, const char *) {}
-  void GoalGetName(int i, char *out, int size) const { std::snprintf(out, size, "%s", names.at(i).c_str()); }
+  void GoalSetName(int i, const char *s) { text.at(i).name = s; }
+  void GoalSetItemName(int i, const char *s) { text.at(i).item = s; }
+  void GoalSetDesc(int i, const char *s) { text.at(i).description = s; }
+  void GoalGetName(int i, char *out, int size) const { std::snprintf(out, size, "%s", text.at(i).name.c_str()); }
   int GoalFindId(const char *goal_name) {
 #include "find_goal.inc"
   }
@@ -61,15 +67,37 @@ int FindGoal(const char *name) {
 #include "script_lookup.inc"
 }
 
-std::vector<int> bindings, completions, waypoints;
+// These bundled tables have one tagged line per field, in name/item/description
+// order. Read the selected rows independently of the engine, keeping the
+// original bytes and spaces. This also catches an unintended English fallback.
+std::vector<std::string> ReadFields(const char *tag) {
+  auto path = Current_mission.levels[0].filename;
+  std::ifstream file(path.replace_extension(".str"), std::ios::binary);
+  EXPECT_TRUE(file.is_open()) << path;
+  std::vector<std::string> fields;
+  std::string line;
+  while (std::getline(file, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    if (line.compare(0, 3, tag) == 0)
+      fields.push_back(line.substr(3));
+  }
+  return fields;
+}
+
+void CheckDisplay(const std::vector<std::string> &fields) {
+  for (int i = 0; i < Level_goals.GetNumGoals(); ++i) {
+    SCOPED_TRACE(i);
+    const auto &goal = Level_goals.text.at(i);
+    EXPECT_EQ(goal.name, fields[3 * i]);
+    EXPECT_EQ(goal.item, fields[3 * i + 1]);
+    EXPECT_EQ(goal.description, fields[3 * i + 2]);
+  }
+}
+
+std::vector<int> completions, waypoints;
 bool initialized = false;
 int script_language = -1;
-
-int BindGoal(const char *name) {
-  const int index = FindGoal(name);
-  bindings.push_back(index);
-  return index;
-}
 
 void GoalValue(char op, char field, void *value, int index, int) {
   ASSERT_EQ(op, VF_SET_FLAGS);
@@ -92,11 +120,21 @@ int Coordinate(int trigger) { return trigger; }
 
 void InitLevelScript() {
   script_language = Localization_GetLanguage();
+  // Probe every goal at the same point as a script, including goals the
+  // level module does not request. Leave the engine language untouched here.
+  const auto english = ReadFields("!=!");
+  ASSERT_EQ(english.size(), Level_goals.text.size() * 3);
+  for (int i = 0; i < Level_goals.GetNumGoals(); ++i) {
+    const auto &name = english[3 * i];
+    ASSERT_FALSE(name.empty());
+    EXPECT_EQ(FindGoal(name.c_str()), i) << name;
+  }
+
   // OSIRIS import slots from scripts/osiris_import.cpp. Only the goal
   // lookup and the two actions of Script 016 need a live game response.
   tOSIRISModuleInit api{};
   api.game_checksum = CHECKSUM;
-  api.script_identifier = "level1";
+  api.script_identifier = level_case.script;
   api.fp[0] = reinterpret_cast<int32_t *>(IgnoreLog);
   api.fp[1] = reinterpret_cast<int32_t *>(SafeCall);
   api.fp[75] = reinterpret_cast<int32_t *>(NoFile);
@@ -104,7 +142,7 @@ void InitLevelScript() {
     api.fp[slot] = reinterpret_cast<int32_t *>(IgnoreName);
   api.fp[98] = reinterpret_cast<int32_t *>(Trigger);
   api.fp[100] = api.fp[101] = reinterpret_cast<int32_t *>(Coordinate);
-  api.fp[113] = reinterpret_cast<int32_t *>(BindGoal);
+  api.fp[113] = reinterpret_cast<int32_t *>(FindGoal);
   api.fp[115] = reinterpret_cast<int32_t *>(GoalValue);
   api.fp[121] = reinterpret_cast<int32_t *>(Localization_GetLanguage);
 #ifdef D3_TEST_HAS_LOCDB
@@ -120,11 +158,27 @@ void StartScripts() {
 #include "start_scripts.inc"
 }
 
+// Level 1, Script 016. The sixth binding should complete the first goal.
+void CheckLevelOneTrigger() {
+  const int id = GetTriggerScriptID(1, 1);
+  ASSERT_GE(id, 0);
+  void *trigger = CreateInstance(id);
+  ASSERT_NE(trigger, nullptr);
+  tOSIRISEventInfo event{};
+  CallInstanceEvent(id, trigger, EVT_INTERVAL, &event);
+  EXPECT_TRUE(completions.empty());
+  EXPECT_TRUE(waypoints.empty());
+  CallInstanceEvent(id, trigger, EVT_COLLIDE, &event);
+  DestroyInstance(id, trigger);
+  EXPECT_EQ(completions, (std::vector<int>{0}));
+  EXPECT_EQ(waypoints, (std::vector<int>{3}));
+}
+
 struct Language {
   int id;
   const char *name;
   const char *locale;
-  const char *first_goal_prefix;
+  const char *tag;
 };
 
 void PrintTo(const Language &language, std::ostream *out) { *out << language.name; }
@@ -132,7 +186,7 @@ void PrintTo(const Language &language, std::ostream *out) { *out << language.nam
 class MissionGoals : public testing::TestWithParam<Language> {
 protected:
   void SetUp() override {
-    bindings.clear();
+    std::fill_n(level_case.actual, level_case.binding_count, -2);
     completions.clear();
     waypoints.clear();
     script_language = -1;
@@ -154,12 +208,14 @@ protected:
   }
 };
 
-TEST_P(MissionGoals, Script016CompletesGoalZeroAndSetsWaypointThree) {
+TEST_P(MissionGoals, ResolvesGoalIndicesAndPreservesTranslatedText) {
   // LoadMissionLevel already loads translated text before StartLevel.
   const auto &language = GetParam();
+  SCOPED_TRACE(level_case.script);
+  const auto displayed = ReadFields(language.tag);
+  ASSERT_EQ(displayed.size(), Level_goals.text.size() * 3);
   ASSERT_NO_FATAL_FAILURE(LoadLevelText(Current_mission.levels[0].filename));
-  const auto displayed = Level_goals.names;
-  ASSERT_EQ(displayed[0].find(language.first_goal_prefix), 0u) << displayed[0];
+  CheckDisplay(displayed);
   ASSERT_NO_FATAL_FAILURE(StartScripts());
   ASSERT_TRUE(initialized);
   EXPECT_EQ(script_language, language.id);
@@ -167,30 +223,23 @@ TEST_P(MissionGoals, Script016CompletesGoalZeroAndSetsWaypointThree) {
 #ifdef D3_TEST_HAS_LOCDB
   EXPECT_EQ(locdb->GetLanguage(), language.locale);
 #endif
-  EXPECT_EQ(Level_goals.names, displayed);
+  CheckDisplay(displayed);
   EXPECT_EQ(FindGoal("not a mission goal"), -1);
 
-  // The script's sixth name is the first goal in the level, not goal 5.
-  EXPECT_EQ(bindings, (std::vector<int>{4, 1, 2, 3, 5, 0}));
-  const int id = GetTriggerScriptID(1, 1);
-  ASSERT_GE(id, 0);
-  void *trigger = CreateInstance(id);
-  ASSERT_NE(trigger, nullptr);
-  tOSIRISEventInfo event{};
-  CallInstanceEvent(id, trigger, EVT_INTERVAL, &event);
-  EXPECT_TRUE(completions.empty());
-  EXPECT_TRUE(waypoints.empty());
-  CallInstanceEvent(id, trigger, EVT_COLLIDE, &event);
-  DestroyInstance(id, trigger);
-  EXPECT_EQ(completions, (std::vector<int>{0}));
-  EXPECT_EQ(waypoints, (std::vector<int>{3}));
+  // Check final slots, since a script can retry a legacy name on failure.
+  for (std::size_t i = 0; i < level_case.binding_count; ++i) {
+    EXPECT_EQ(level_case.actual[i], level_case.expected[i]) << "Goal_names[" << i << "] " << level_case.names[i];
+  }
+
+  if (std::strcmp(level_case.script, "level1") == 0)
+    CheckLevelOneTrigger();
 }
 
 INSTANTIATE_TEST_SUITE_P(Retribution, MissionGoals,
-                         testing::Values(Language{LANGUAGE_ENGLISH, "English", "en_US", "Find the Main"},
-                                         Language{LANGUAGE_GERMAN, "German", "de_DE", "Den Haupt-"},
-                                         Language{LANGUAGE_SPANISH, "Spanish", "es_ES", "Busca el"},
-                                         Language{LANGUAGE_ITALIAN, "Italian", "it_IT", "Trova il"},
-                                         Language{LANGUAGE_FRENCH, "French", "fr_FR", "Trouver le"}),
+                         testing::Values(Language{LANGUAGE_ENGLISH, "English", "en_US", "!=!"},
+                                         Language{LANGUAGE_GERMAN, "German", "de_DE", "!G!"},
+                                         Language{LANGUAGE_SPANISH, "Spanish", "es_ES", "!S!"},
+                                         Language{LANGUAGE_ITALIAN, "Italian", "it_IT", "!I!"},
+                                         Language{LANGUAGE_FRENCH, "French", "fr_FR", "!F!"}),
                          [](const auto &info) { return info.param.name; });
 } // namespace
