@@ -1468,7 +1468,7 @@ const char *Matcen_names[NUM_MATCEN_NAMES] = {"Aft Matcen1",    "Aft Matcen2",  
 int Matcen_indexes[NUM_MATCEN_NAMES];
 
 #define NUM_GOAL_NAMES 5
-const char *Goal_names[NUM_GOAL_NAMES] = {"ShutdownEngineCore", "Disable Aft Matcen", "Destroy StormTrooper Leader",
+const char *Goal_names[NUM_GOAL_NAMES] = {"Shut down Engine Core", "Disable Aft Matcen", "Destroy StormTrooper Leader",
                                     "Eliminate Remaining StormTroopers", "Reduce Infected Robot Threat"};
 int Goal_indexes[NUM_GOAL_NAMES];
 
@@ -1527,6 +1527,10 @@ char STDCALL InitializeDLL(tOSIRISModuleInit *func_list) {
   // Do Goal Index lookups
   for (j = 0; j < NUM_GOAL_NAMES; j++)
     Goal_indexes[j] = Scrpt_FindLevelGoalName(Goal_names[j]);
+
+  // Some level data may still use the original script spelling.
+  if (Goal_indexes[0] < 0)
+    Goal_indexes[0] = Scrpt_FindLevelGoalName("ShutdownEngineCore");
 
   return 1;
 }
@@ -5166,7 +5170,7 @@ Aft Matcen4
 $$MATCEN_LIST_END
 
 $$GOAL_LIST_START
-ShutdownEngineCore
+Shut down Engine Core
 Disable Aft Matcen
 Destroy StormTrooper Leader
 Eliminate Remaining StormTroopers
