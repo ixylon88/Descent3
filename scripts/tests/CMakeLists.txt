@@ -1,0 +1,42 @@
+set(CMAKE_FOLDER "tests")
+set(engine "${PROJECT_SOURCE_DIR}/Descent3")
+
+# These functions live in the game executable, alongside graphics and audio.
+# Compile their actual bodies against a small level fixture. Never substitute
+# a copy of the pre-localization startup order when testing a different branch.
+function(engine_section name source first last)
+  set(path "${engine}/${source}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+  file(READ "${path}" code)
+  string(FIND "${code}" "${first}" start)
+  if(start LESS 0)
+    message(FATAL_ERROR "Missing start of ${name} in ${source}. Check the mission goal test fixture.")
+  endif()
+  string(LENGTH "${first}" skip)
+  math(EXPR start "${start} + ${skip}")
+  string(SUBSTRING "${code}" ${start} -1 code)
+  string(FIND "${code}" "${last}" stop)
+  if(stop LESS 1)
+    message(FATAL_ERROR "Missing end of ${name} in ${source}. Check the mission goal test fixture.")
+  endif()
+  string(SUBSTRING "${code}" 0 ${stop} body)
+  file(CONFIGURE OUTPUT "${name}.inc" CONTENT "${body}" @ONLY)
+endfunction()
+
+engine_section(start_scripts gamesequence.cpp "Cinematic_LevelInit();" "Gametime = 0.0f;")
+engine_section(load_text Mission.cpp "void LoadLevelText(const std::filesystem::path &level_filename) {" "\n}")
+engine_section(find_goal levelgoal.cpp "int levelgoals::GoalFindId(const char *goal_name) {" "\n}")
+engine_section(script_lookup osiris_predefs.cpp "int osipf_FindLevelGoalName(const char *name) {" "}")
+
+# Use the existing multilingual resource as the level's standalone text file.
+configure_file(../data/fullhog/Level1i.str level1.str COPYONLY)
+add_executable(mission_goal_tests mission_goal_tests.cpp ../level1.cpp "${engine}/localization.cpp")
+target_include_directories(mission_goal_tests PRIVATE .. "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(mission_goal_tests PRIVATE GTest::gtest_main dallas module cfile ddebug misc)
+if(EXISTS "${engine}/LocDB.cpp")
+  target_sources(mission_goal_tests PRIVATE "${engine}/LocDB.cpp" "${engine}/MessageBank.cpp")
+  target_compile_definitions(mission_goal_tests PRIVATE D3_TEST_HAS_LOCDB)
+elseif(UNIX)
+  target_sources(mission_goal_tests PRIVATE ../linux_lib.cpp)
+endif()
+gtest_discover_tests(mission_goal_tests WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
