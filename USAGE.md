@@ -300,6 +300,55 @@ The following command-line options are available in Descent 3. You can set comma
 
 ### Performance Options
 
+- `-demobenchmark`
+
+    **Type:** boolean
+
+    **Default:** Off
+
+    **Platform:** Windows, Linux and macOS with a real clock
+
+    **Description:** Measure a recorded flight. Use a Release build with
+    `ENABLE_MOCK_CLOCK=OFF` (the default in `Build-Descent3.ps1`). Recording and
+    ordinary gameplay work as usual. During benchmark playback the game skips
+    demo pacing and its frame limiter. VSync and driver settings remain in
+    effect. Screenshot capture with `-makemovie` disables the benchmark.
+
+    1. Press **F5** in a level to start recording. Fly a short route and press
+       **F5** again to stop. Keep the same `.dem` file for each comparison.
+    2. Add `-demobenchmark` to the launch command. For example, from a VS 2022
+       build at the repository root, replace the data directory below with
+       the folder containing your retail `d3.hog`.
+
+       ```powershell
+       .\builds\win-vs2022\installed\Release\Descent3.exe -useexedir -additionaldir 'D:\Games\Descent3' -demobenchmark
+       ```
+
+    3. Play the demo from the main menu and let it finish. Each completed
+       replay with at least one measured interval creates a fresh
+       `benchmarks/run-N/` under the writable base directory. With
+       `-useexedir`, look next to the executable. Aborting discards the run.
+    4. Use one warm-up run, then compare several replays. For a terrain test,
+       try the start of Retribution level 15 at detail 28, 27 and 26
+       (`pixel_error` 0, 1 and 2). Keep view distance, FOV, resolution,
+       object complexity and driver settings fixed. Compare matching demo
+       frames and check that the camera path is the same.
+
+    `summary.csv` records the build revision, demo filename, level, requested
+    VSync, configured frame limit (bypassed), frame and sample counts, median,
+    nearest-rank 99th percentile and maximum frame time. Timing starts at
+    the first swap. Pauses and missed frames break the timing chain. Discard
+    comparisons with gaps or a nonzero `omitted` count. The first 65,536
+    intervals fit in memory. Both files are written after playback.
+
+    `frames.csv` records real elapsed milliseconds between game buffer swaps,
+    including any driver wait. Terrain search and vertex preparation (rotation
+    and sorting) are CPU-side elapsed times. Candidates come from the terrain
+    search. Visible cells passed the subsequent triangle visibility test.
+    Counts accumulate across all views in the frame. Whole-frame and terrain
+    list counters track OpenGL draw calls and bytes copied into the streaming
+    vertex buffer. These exclude texture transfers. No GPU timer is used.
+
 - `-fastdemo`
 
     **Type:** boolean
@@ -308,7 +357,7 @@ The following command-line options are available in Descent 3. You can set comma
 
     **Platform:** all
 
-    **Description:** Causes a demo to play back at the highest speed your computer is capable of.
+    **Description:** Skip the demo's recorded pacing. The game's frame limiter still applies.
 
 - `-forcelightmaps`
 

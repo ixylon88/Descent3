@@ -812,6 +812,8 @@ void RenderMine(int viewer_roomnum, int flag_automap, int called_from_terrain, b
 #include "fireball.h"
 #include <stdlib.h>
 #include "config.h"
+#include "chrono_timer.h"
+#include "demo_benchmark.h"
 #include "gameloop.h"
 #include "postrender.h"
 #include "psrand.h"
@@ -1379,7 +1381,13 @@ void RenderTerrain(uint8_t from_mine, int left, int top, int right, int bot) {
   g3_GetViewMatrix(&viewer_orient);
 
   // Get all of the cells visible to us
+  auto *stats = D3::demo_benchmark.Current();
+  const auto search_start = stats ? D3::ChronoTimer::GetTimeUS() : 0;
   int nt = GetVisibleTerrain(&viewer_eye, &viewer_orient);
+  if (stats) {
+    stats->search_us += D3::ChronoTimer::GetTimeUS() - search_start;
+    stats->candidates += nt;
+  }
 
   // Set this to really far away so our sky can render
   g3_SetFarClipZ(60000);
@@ -1403,7 +1411,13 @@ void RenderTerrain(uint8_t from_mine, int left, int top, int right, int bot) {
 
   // And display!
   if (nt > 0) {
+    const auto draws = stats ? stats->draw_calls : 0;
+    const auto bytes = stats ? stats->vertex_bytes : 0;
     DisplayTerrainList(nt);
+    if (stats) {
+      stats->terrain_draw_calls += stats->draw_calls - draws;
+      stats->terrain_vertex_bytes += stats->vertex_bytes - bytes;
+    }
   }
 
   // Draw rooms
@@ -2572,6 +2586,8 @@ void DisplayTerrainList(int cellcount, bool from_automap) {
     rend_SetLighting(LS_NONE);
     draw_lightmap = true;
   }
+  auto *stats = from_automap ? nullptr : D3::demo_benchmark.Current();
+  const auto prepare_start = stats ? D3::ChronoTimer::GetTimeUS() : 0;
   RotateTerrainList(cellcount, from_automap);
   if (!UseHardware) {
     SortTerrainList(cellcount);
@@ -2580,6 +2596,8 @@ void DisplayTerrainList(int cellcount, bool from_automap) {
   // If state limited, sort by texture
   if (StateLimited || from_automap)
     SortStates(State_elements, cellcount);
+  if (stats)
+    stats->prepare_us += D3::ChronoTimer::GetTimeUS() - prepare_start;
   if (from_automap) {
     savecell = cellcount;
     cellcount = 0;
@@ -2610,6 +2628,8 @@ void DisplayTerrainList(int cellcount, bool from_automap) {
       total += (ul + lr);
       if (ul == 0 && lr == 0)
         goto draw_objects;
+      if (stats)
+        ++stats->visible_cells;
 
       bm_handle = GetTextureBitmap(Terrain_tex_seg[Terrain_seg[t].texseg_index].tex_index, 0);
 
