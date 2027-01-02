@@ -56,3 +56,4 @@ endfunction()
 # Script, bundled text, total goals, then expected zero-based level indices
 # in Goal_names order. Some level goals have no entry in the script's list.
 retribution_level(level1 Level1i.str 6  4 1 2 3 5 0)
+retribution_level(level2 Level2i.str 18  1 0 13 17 8 6 2 5 3 4 7 9 10 12 11 14 15 16)
