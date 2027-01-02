@@ -848,6 +848,8 @@
 #include "demofile.h"
 #include "pilot.h"
 #include "rtperformance.h"
+#include "demo_benchmark.h"
+#include "config.h"
 #include "d3music.h"
 #include "osiris_dll.h"
 #include "aiambient.h"
@@ -2646,6 +2648,11 @@ void GameRenderFrame(void) {
   if (Game_interface_mode == GAME_INTERFACE && !Menu_interface_mode) {
     DoUIFrameWithoutInput();
     rend_Flip();
+    if (D3::demo_benchmark.Current()) {
+      D3::demo_benchmark.Present(D3::ChronoTimer::GetTimeUS(),
+                                 {Max_window_w, Max_window_h, Render_FOV, Detail_settings.Terrain_render_distance,
+                                  Detail_settings.Pixel_error, Detail_settings.Object_complexity});
+    }
   }
 
   // Restore normal view
@@ -2700,6 +2707,8 @@ int timer_paused = 0;
 
 // Stop the Frametime clock
 void StopTime() {
+  if (D3::demo_benchmark.Active())
+    D3::demo_benchmark.Interrupt();
   if (!timer_paused) {
     last_timer = timer_GetMSTime() - last_timer;
     if (last_timer < 0) {
@@ -3044,6 +3053,11 @@ void GameFrame(void) {
   RTP_GETCLOCK(curr_time); // update the current time, since something has happened since ENDFTIME
 #endif
 
+  if (D3::demo_benchmark.Active() && (is_game_idle || Skip_render_game_frame || Game_paused || Demo_paused ||
+                                      timer_paused || Game_interface_mode != GAME_INTERFACE || Menu_interface_mode))
+    D3::demo_benchmark.Interrupt();
+  const bool benchmark_frame = D3::demo_benchmark.Current() != nullptr;
+
   if (!is_game_idle) {
     RTP_tSTARTTIME(renderframe_time, curr_time);
     if (!Skip_render_game_frame) {
@@ -3065,7 +3079,7 @@ void GameFrame(void) {
     int64_t current_timer;
     uint32_t sleeptime;
     current_timer = timer_GetMSTime();
-    if ((current_timer - last_timer) < Min_allowed_frametime) {
+    if (!benchmark_frame && (current_timer - last_timer) < Min_allowed_frametime) {
       sleeptime = (uint32_t)Min_allowed_frametime - (current_timer - last_timer);
       D3::ChronoTimer::SleepMS(sleeptime);
     }

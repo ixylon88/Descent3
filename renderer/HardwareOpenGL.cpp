@@ -48,6 +48,7 @@
 #include "mem.h"
 #include "config.h"
 #include "rtperformance.h"
+#include "demo_benchmark.h"
 #include "HardwareInternal.h"
 #include "args.h"
 #include "NewBitmap.h"
@@ -1317,6 +1318,12 @@ void gpu_BindTexture(int handle, int map_type, int slot) {
   opengl_MakeFilterTypeCurrent(handle, map_type, slot);
 }
 
+static void DrawArrays(GLenum mode, GLint first, GLsizei count) {
+  dglDrawArrays(mode, first, count);
+  if (auto *stats = D3::demo_benchmark.Current())
+    ++stats->draw_calls;
+}
+
 void gpu_RenderPolygon(PosColorUVVertex *vData, uint32_t nv) {
   if (gpu_state.cur_texture_quality == 0) {
     // force disable textures
@@ -1326,7 +1333,7 @@ void gpu_RenderPolygon(PosColorUVVertex *vData, uint32_t nv) {
   gRenderer->setTextureEnabled(1, false);
 
   // draw the data in the arrays
-  dglDrawArrays(GL_TRIANGLE_FAN, gRenderer->addVertexData(vData, vData + nv), nv);
+  DrawArrays(GL_TRIANGLE_FAN, gRenderer->addVertexData(vData, vData + nv), nv);
 
   if (gpu_state.cur_texture_quality == 0) {
     // re-enable textures
@@ -1340,7 +1347,7 @@ void gpu_RenderPolygon(PosColorUVVertex *vData, uint32_t nv) {
 void gpu_RenderPolygonUV2(PosColorUV2Vertex *vData, uint32_t nv) {
   gRenderer->setTextureEnabled(1, true);
 
-  dglDrawArrays(GL_TRIANGLE_FAN, gRenderer->addVertexData(vData, vData + nv), nv);
+  DrawArrays(GL_TRIANGLE_FAN, gRenderer->addVertexData(vData, vData + nv), nv);
   OpenGL_polys_drawn++;
   OpenGL_verts_processed += nv;
 
@@ -1574,7 +1581,7 @@ void rend_SetPixel(ddgr_color color, int x, int y) {
       {GR_COLOR_RED(color) / 255.0f, GR_COLOR_GREEN(color) / 255.0f, GR_COLOR_BLUE(color) / 255.0f, 1},
       {},
       {}};
-  dglDrawArrays(GL_POINTS, gRenderer->addVertexData(&vtx, &vtx + 1), 1);
+  DrawArrays(GL_POINTS, gRenderer->addVertexData(&vtx, &vtx + 1), 1);
 }
 
 // Sets a pixel on the display
@@ -1611,7 +1618,7 @@ void rend_DrawLine(int x1, int y1, int x2, int y2) {
       PosColorUV2Vertex{
           {static_cast<float>(x2 + gpu_state.clip_x1), static_cast<float>(y2 + gpu_state.clip_y1), 0}, color, {}, {}}};
 
-  dglDrawArrays(GL_LINES, gRenderer->addVertexData(vertices.begin(), vertices.end()), vertices.size());
+  DrawArrays(GL_LINES, gRenderer->addVertexData(vertices.begin(), vertices.end()), vertices.size());
 
   rend_SetAlphaType(atype);
   rend_SetLighting(ltype);
@@ -1689,7 +1696,7 @@ void rend_DrawSpecialLine(g3Point *p0, g3Point *p1) {
                              {}};
   });
 
-  dglDrawArrays(GL_LINES, gRenderer->addVertexData(vertices.begin(), vertices.end()), vertices.size());
+  DrawArrays(GL_LINES, gRenderer->addVertexData(vertices.begin(), vertices.end()), vertices.size());
 }
 
 // Takes a screenshot of the current frame and puts it into the handle passed

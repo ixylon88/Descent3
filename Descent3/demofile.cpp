@@ -266,6 +266,7 @@
  */
 
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 
 #include "cfile.h"
@@ -301,6 +302,8 @@
 // We borrow a lot of code from the savegame system
 #include "gamesave.h"
 #include "demofile.h"
+#include "demo_benchmark.h"
+#include "d3_version.h"
 
 extern bool is_multi_demo;
 static CFILE *Demo_cfp = nullptr;
@@ -739,6 +742,18 @@ int DemoPlaybackFile(const std::filesystem::path &filename) {
     return 0;
   }
 
+  if (FindArg("-demobenchmark")) {
+#ifdef MOCK_CLOCK
+    LOG_WARNING << "Demo benchmark requires a real clock. Build with ENABLE_MOCK_CLOCK=OFF.";
+#else
+    if (Demo_make_movie) {
+      LOG_WARNING << "Demo benchmark disabled while recording screenshots.";
+    } else {
+      D3::demo_benchmark.Start();
+    }
+#endif
+  }
+
   return 1;
 }
 
@@ -1162,6 +1177,28 @@ void DemoReadObjCreate() {
 
 uint8_t DemoLastOpcode = 0;
 
+static void ExportDemoBenchmark() {
+  extern int Min_allowed_frametime;
+#ifdef RELEASE
+  constexpr auto build = "Release";
+#else
+  constexpr auto build = "non-Release";
+#endif
+  try {
+    const auto path = D3::demo_benchmark.Export(
+        cf_GetWritableBaseDirectory() / "benchmarks",
+        {D3_GIT_HASH, build, Demo_fname.filename().u8string(), Current_mission.cur_level,
+         Render_preferred_state.vsync_on != 0, Min_allowed_frametime});
+    if (path.empty()) {
+      LOG_WARNING << "Demo benchmark ended without two consecutive frames.";
+    } else {
+      LOG_INFO << "Demo benchmark saved to " << path;
+    }
+  } catch (const std::exception &error) {
+    LOG_ERROR << "Could not save demo benchmark: " << error.what();
+  }
+}
+
 void DemoFrame() {
   uint8_t opcode;
   if (Demo_flags != DF_PLAYBACK)
@@ -1173,7 +1210,7 @@ void DemoFrame() {
       DoScreenshot();
     }
     // This code slows down demo playback
-    if (!Demo_play_fast) {
+    if (!Demo_play_fast && !D3::demo_benchmark.Active()) {
 
       float tdelta = timer_GetTime();
 
@@ -1196,6 +1233,8 @@ void DemoFrame() {
     } catch (...) {
       // End of file, so we're done playing the demo
       LOG_INFO << "End of demo file!";
+      if (D3::demo_benchmark.Active() && cfeof(Demo_cfp))
+        ExportDemoBenchmark();
       Old_demo_fname = Demo_fname;
       DemoAbort();
       // Do some cool stuff here, like end of demo stats or exit to the main menu
@@ -1433,6 +1472,8 @@ bool LoadDemoDialog() {
 // This function aborts the demo recording or playback, regardless of the state
 void DemoAbort(bool deletefile) {
   is_multi_demo = false;
+  if (D3::demo_benchmark.Active())
+    D3::demo_benchmark.Reset();
   if (Demo_flags != DF_NONE) {
     // We're done with the xlate table, so free it
     mem_free(gs_Xlates);
@@ -1459,6 +1500,8 @@ void DemoReadNewFrame(void) {
   Demo_frame_time = cf_ReadFloat(Demo_cfp);
 
   DemoFrameCount++;
+  if (D3::demo_benchmark.Active())
+    D3::demo_benchmark.BeginFrame();
 }
 
 void DemoWriteAttachObjRad(object *parent, char parent_ap, object *child, float rad) {

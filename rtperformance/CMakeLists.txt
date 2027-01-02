@@ -1,6 +1,8 @@
 set(HEADERS
+  demo_benchmark.h
   rtperformance.h)
 set(CPPS
+  demo_benchmark.cpp
   rtperformance.cpp)
 
 add_library(rtperformance STATIC ${HEADERS} ${CPPS})
@@ -14,6 +16,6 @@ target_include_directories(rtperformance PUBLIC
   >
 )
 
-if(BUILD_TESTING AND WIN32)
+if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()

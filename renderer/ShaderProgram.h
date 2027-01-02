@@ -27,6 +27,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include "dyna_gl.h"
 #include "holder.h"
+#include "demo_benchmark.h"
 
 template <typename E>
 struct VertexAttrib {
@@ -131,6 +132,8 @@ struct OrphaningVertexBuffer : VertexBuffer<V> {
     V* mapped = reinterpret_cast<V*>(dglMapBufferRange(GL_ARRAY_BUFFER, start * sizeof(V), dist * sizeof(V), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT));
     std::copy(begin, end, mapped);
     dglUnmapBuffer(GL_ARRAY_BUFFER);
+    if (auto *stats = D3::demo_benchmark.Current())
+      stats->vertex_bytes += dist * sizeof(V);
 
     nextVertex_ += dist;
     return start;
