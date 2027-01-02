@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <iterator>
+
+#include "retribution_goals.h"
+#include "@script@.cpp"
+
+const LevelCase level_case{"@level@", goals::@level@, static_cast<int>(std::size(goals::@level@)),
+                           Goal_indexes, std::size(Goal_indexes)};
+static_assert(std::size(Goal_names) == std::size(Goal_indexes));
